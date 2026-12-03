@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -325,7 +325,7 @@ namespace CyanLink
             boldFont = new Font("Microsoft YaHei UI", 10.5F, FontStyle.Bold);
             bigFont = new Font("Microsoft YaHei UI", 15F, FontStyle.Bold);
 
-            Text = "CyanLink · 青链内网穿透";
+            Text = "CyanLink " + ReleaseInfo.Version + " · 青链内网穿透";
             ClientSize = new Size(700, 680);
             MinimumSize = new Size(580, 600);
             StartPosition = FormStartPosition.CenterScreen;
@@ -403,14 +403,14 @@ namespace CyanLink
             var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 6, RowCount = 1,
                 Padding = new Padding(18, 0, 18, 0), Margin = Padding.Empty };
             bar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            foreach (int width in new[]{42,112,96,76}) bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,width));
+            foreach (int width in new[]{42,126,96,76}) bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,width));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,104));
             header.Controls.Add(bar);
             var mark = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(34,34), Anchor = AnchorStyles.Left };
             using (var icon = Appearance.BrandIcon(256)) mark.Image = icon.ToBitmap();
             bar.Controls.Add(mark,0,0);
-            var logo = Appearance.Caption("CyanLink",16,true);
+            var logo = new NameLabel { Text = "CyanLink" };
             logo.Font = new Font("Segoe UI",16,FontStyle.Bold);
             logo.Dock = DockStyle.Fill;
             bar.Controls.Add(logo,1,0);
@@ -419,21 +419,12 @@ namespace CyanLink
             servers.AccessibleName = "切换或添加服务器";
             servers.Click += delegate { ChooseServer(servers); };
             bar.Controls.Add(servers,2,0);
-            var app = MakeButton("应用", "");
-            app.Size=new Size(68,34); app.Anchor=AnchorStyles.Left;
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("检查更新",null,delegate { using(var form=new UpdateForm()) form.ShowDialog(this); });
-            menu.Items.Add("卸载本机客户端…",null,delegate {
-                string exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Uninstall.exe");
-                string installed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","CyanLink",ReleaseInfo.Version);
-                if (!String.Equals(Path.GetDirectoryName(exe),installed,StringComparison.OrdinalIgnoreCase)) {
-                    MessageBox.Show(this,"当前是便携版。退出客户端后即可删除解压目录。","卸载本机客户端");return;
-                }
-                try {Process.Start(exe);} catch(Exception ex){MessageBox.Show(ex.Message,"卸载本机客户端");}
-            });
-            app.Click+=delegate { menu.Show(app,new Point(0,app.Height)); };
-            bar.Controls.Add(app,3,0);
-            headerAccount = Appearance.Caption("",9,false); headerAccount.Dock=DockStyle.Fill;
+            var settings = MakeButton("设置", "");
+            settings.Size = new Size(68,34);
+            settings.Anchor = AnchorStyles.Left;
+            settings.Click += delegate { ShowSettings(); };
+            bar.Controls.Add(settings,3,0);
+            headerAccount = new NameLabel { Dock = DockStyle.Fill };
             headerAccount.TextAlign = ContentAlignment.MiddleRight;headerAccount.ForeColor=MUTED;
             bar.Controls.Add(headerAccount,4,0);
             headerStatus = Appearance.Caption("正在启动…",9,true);
@@ -604,11 +595,12 @@ namespace CyanLink
             serverCaption.ForeColor = Color.FromArgb(175,217,207);
             serverCaption.SetBounds(20,13,200,20);
             serverBlock.Controls.Add(serverCaption);
-            serverValue = Appearance.Caption("—", 18, true);
+            serverValue = new NameLabel { Text = "—", Font = bigFont, TextAlign = ContentAlignment.MiddleLeft };
             serverValue.ForeColor = Color.White;
             serverValue.SetBounds(18,35,280,38);
             serverValue.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             serverBlock.Controls.Add(serverValue);
+            serverBlock.Layout += delegate { serverValue.Width = Math.Max(1, serverBlock.ClientSize.Width - 2 * serverValue.Left); };
             statusValue = Appearance.Caption("", 9, true);
             statusValue.SetBounds(20,76,250,24);
             serverBlock.Controls.Add(statusValue);
@@ -651,13 +643,6 @@ namespace CyanLink
             moreBtn.SetBounds(0, 10, 60, 34);
             moreBtn.Click += delegate { more.Show(moreBtn, new Point(0, moreBtn.Height)); };
             toolbar.Controls.Add(moreBtn);
-            Button settingBtn = MakeButton("设置", "");
-            settingBtn.Size = new Size(64, 34);
-            settingBtn.Location = new Point(toolbar.Width - 184, 10);
-            settingBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            settingBtn.Click += delegate { ShowSettings(); };
-            toolbar.Controls.Add(settingBtn);
-
             more.Items.Add("退出登录", null, delegate
             {
                 if (MessageBox.Show("退出登录后穿透会全部断开，确定吗？", "CyanLink",
@@ -671,8 +656,7 @@ namespace CyanLink
             toolbar.Resize += delegate
             {
                 addBtn.Left = toolbar.Width - Ui.S(112);
-                moreBtn.Left = toolbar.Width - Ui.S(258);
-                settingBtn.Left = toolbar.Width - Ui.S(186);
+                moreBtn.Left = toolbar.Width - Ui.S(184);
 
             };
 
@@ -1244,7 +1228,6 @@ namespace CyanLink
 
         void ShowSettings()
         {
-            if (lastState == null) return;
             using (SettingsDialog dlg = new SettingsDialog(lastState))
             {
                 if (dlg.ShowDialog(this) == DialogResult.OK)
@@ -1542,99 +1525,108 @@ namespace CyanLink
         public SettingsDialog(Dictionary<string, object> st)
         {
             Text = "设置";
-            ClientSize = new Size(430, 340);
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterParent;
-            BackColor = Appearance.Canvas;
+            AutoScaleMode = AutoScaleMode.None;
             Font = new Font("Microsoft YaHei UI", 9F);
-            ShowInTaskbar = false;
+            BackColor = Appearance.Canvas;
+            ClientSize = new Size(480, 448);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterParent;
+            Caption(this, "设置", 18, true, 20, 12, 170, 36);
+            var version = Caption(this, "CyanLink  " + ReleaseInfo.Version, 10, true, 225, 16, 235, 30);
+            version.TextAlign = ContentAlignment.MiddleRight;
+            version.ForeColor = Appearance.Secondary;
 
-            Label title = new Label();
-            title.Text = "设置";
-            title.Font = new Font("Microsoft YaHei UI", 14F, FontStyle.Bold);
-            title.AutoSize = true;
-            title.Location = new Point(20, 16);
-            Controls.Add(title);
+            var connection = Card(58, 204);
+            Caption(connection, "服务器地址", 10, true, 16, 10, 400, 22);
+            hostBox = Field(connection, "服务器地址", J.S(st,"server"), 16, 40, 408);
+            Caption(connection, "控制端口", 9, false, 16, 81, 185, 20);
+            Caption(connection, "面板端口", 9, false, 228, 81, 185, 20);
+            controlBox = Field(connection, "控制端口", J.I(st,"control_port").ToString(), 16, 110, 196);
+            panelBox = Field(connection, "面板端口", J.I(st,"panel_port").ToString(), 228, 110, 196);
+            autoStart = new CheckBox { Text = "开机自动启动（最小化到托盘）", Checked = J.B(st,"auto_start") };
+            autoStart.SetBounds(16,158,400,30);
+            connection.Controls.Add(autoStart);
+            connection.Enabled = st != null;
 
-            Label l1 = new Label();
-            l1.Text = "服务器地址";
-            l1.AutoSize = true;
-            l1.Location = new Point(22, 58);
-            Controls.Add(l1);
+            var maintenance = Card(272, 72);
+            Caption(maintenance, "客户端", 11, true, 16, 17, 95, 36);
+            var update = ActionButton(maintenance, "检查更新", 118, 17, 112);
+            update.Click += delegate {
+                if (Confirm("检查客户端更新", "现在检查 CyanLink 的更新？"))
+                    using (var form = new UpdateForm()) form.ShowDialog(this);
+            };
+            var uninstall = ActionButton(maintenance, "卸载本机客户端", 246, 17, 178);
+            uninstall.ForeColor = Color.FromArgb(155,50,42);
+            uninstall.BackColor = Color.FromArgb(252,239,237);
+            uninstall.Click += delegate { UninstallClient(); };
 
-            hostBox = new TextBox();
-            hostBox.Location = new Point(22, 80);
-            hostBox.Size = new Size(380, 28);
-            hostBox.Text = J.S(st, "server");
-            hostBox.AccessibleName = "服务器地址";
-            Controls.Add(hostBox);
-
-            Label l2 = new Label();
-            l2.Text = "控制端口 / 面板端口";
-            l2.AutoSize = true;
-            l2.Location = new Point(22, 120);
-            Controls.Add(l2);
-
-            controlBox = new TextBox();
-            controlBox.Location = new Point(22, 142);
-            controlBox.Size = new Size(170, 28);
-            controlBox.Text = J.I(st,"control_port").ToString();
-            Controls.Add(controlBox);
-
-            panelBox = new TextBox();
-            panelBox.Location = new Point(206, 142);
-            panelBox.Size = new Size(170, 28);
-            panelBox.Text = J.I(st,"panel_port").ToString();
-            Controls.Add(panelBox);
-
-            autoStart = new CheckBox();
-            autoStart.Text = "开机自动启动（最小化到托盘）";
-            autoStart.AutoSize = true;
-            autoStart.Location = new Point(22, 188);
-            autoStart.Checked = J.B(st, "auto_start");
-            Controls.Add(autoStart);
-
-            errLabel = new Label();
-            errLabel.ForeColor = Color.FromArgb(185, 28, 28);
-            errLabel.AutoSize = false;
-            errLabel.Size = new Size(380, 40);
-            errLabel.Location = new Point(24, 216);
-            Controls.Add(errLabel);
-
-            Label note = new Label();
-            note.Text = "修改服务器地址会退出当前登录，需要重新授权。";
-            note.ForeColor = Appearance.Secondary;
-            note.AutoSize = false;
-            note.Size = new Size(380, 20);
-            note.Location = new Point(24, 258);
-            Controls.Add(note);
-
-            Button cancel = new SoftButton();
-            cancel.Text = "取消";
-            cancel.FlatStyle = FlatStyle.Flat;
-            cancel.FlatAppearance.BorderColor = Color.FromArgb(226, 232, 240);
-            cancel.BackColor = Color.White;
-            cancel.Location = new Point(238, 290);
-            cancel.Size = new Size(80, 32);
-            cancel.Click += delegate { DialogResult = DialogResult.Cancel; Close(); };
-            Controls.Add(cancel);
-
-            Button save = new SoftButton();
-            save.Text = "保存";
-            save.FlatStyle = FlatStyle.Flat;
-            save.BackColor = Appearance.Teal;
+            errLabel = Caption(this, st == null ? "核心尚未就绪，客户端维护功能可用。" :
+                "更改服务器地址后需要重新授权。", 9, false, 22, 350, 436, 42);
+            errLabel.ForeColor = Appearance.Secondary;
+            var cancel = ActionButton(this, "取消", 250, 400, 92);
+            cancel.DialogResult = DialogResult.Cancel;
+            CancelButton = cancel;
+            var save = ActionButton(this, "保存", 352, 400, 108);
             save.ForeColor = Color.White;
-            save.FlatAppearance.BorderColor = Appearance.Teal;
-            save.Location = new Point(326, 290);
-            save.Size = new Size(80, 32);
-            save.Click += delegate { Save(autoStart.Checked); };
-            Controls.Add(save);
-            Appearance.WrapField(hostBox);
-            Appearance.WrapField(controlBox);
-            Appearance.WrapField(panelBox);
-            Ui.ScaleForm(this, 430, 340);
+            save.BackColor = Appearance.Teal;
+            save.Enabled = st != null;
+            save.Click += delegate { errLabel.ForeColor = Color.Firebrick; Save(autoStart.Checked); };
+            Ui.ScaleForm(this, 480, 448);
+        }
+
+        Panel Card(int top, int height)
+        {
+            var panel = new Panel { BackColor = Color.White };
+            panel.SetBounds(20, top, 440, height);
+            Controls.Add(panel);
+            Appearance.Round(panel, 16);
+            return panel;
+        }
+
+        static Label Caption(Control parent, string text, float size, bool bold, int x, int y, int w, int h)
+        {
+            var label = Appearance.Caption(text, size, bold);
+            label.SetBounds(x, y, w, h);
+            parent.Controls.Add(label);
+            return label;
+        }
+
+        static TextBox Field(Control parent, string name, string value, int x, int y, int width)
+        {
+            var box = new TextBox { AccessibleName = name, Text = value };
+            box.SetBounds(x, y, width, 26);
+            parent.Controls.Add(box);
+            Appearance.WrapField(box);
+            return box;
+        }
+
+        static Button ActionButton(Control parent, string text, int x, int y, int width)
+        {
+            var button = new SoftButton { Text = text };
+            button.SetBounds(x, y, width, 36);
+            parent.Controls.Add(button);
+            return button;
+        }
+
+        bool Confirm(string title, string message)
+        {
+            return MessageBox.Show(this, message, title, MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        }
+
+        void UninstallClient()
+        {
+            if (!Confirm("卸载本机客户端", "继续打开卸载程序？完成卸载后，这台电脑的通道会断开。")) return;
+            string directory = Path.GetDirectoryName(Application.ExecutablePath);
+            string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "CyanLink", ReleaseInfo.Version);
+            if (!String.Equals(directory, installed, StringComparison.OrdinalIgnoreCase)) {
+                MessageBox.Show(this, "当前是便携版。从托盘退出客户端后即可删除解压目录。", "卸载本机客户端");
+                return;
+            }
+            try { Process.Start(Path.Combine(directory,"Uninstall.exe")); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "无法打开卸载程序"); }
         }
 
         void Save(bool autoStartChecked)

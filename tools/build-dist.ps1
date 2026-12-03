@@ -5,7 +5,7 @@ $out = Join-Path $root 'out'
 $dist = Join-Path $root 'dist'
 $go = (Get-Command go.exe -CommandType Application -ErrorAction Stop).Source
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$Version = '1.2.2'
+$Version = '1.2.3'
 
 New-Item -ItemType Directory -Force $out, $dist | Out-Null
 

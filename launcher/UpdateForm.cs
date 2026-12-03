@@ -142,7 +142,7 @@ namespace CyanLink
                     using(var prefs=Registry.CurrentUser.CreateSubKey(ReleaseInfo.Preferences))prefs.SetValue("Source",source.Text.Trim());
                 if (new Version(release.version)<=new Version(ReleaseInfo.Version)) { status.Text="已检查，发布版本为 "+release.version+"。当前无需更新。"; return; }
                 status.Text="可更新至 "+release.version;
-                if (MessageBox.Show(this,"下载并安装 "+release.version+"？更新期间通道将短暂重连。","发现新版本",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+                if (MessageBox.Show(this,"下载并安装 "+release.version+"？更新期间通道将短暂重连。","发现新版本",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 status.Text="正在获取并校验安装包…";
                 string path=await Task.Run(()=>release.Stage(address));
                 Process.Start(new ProcessStartInfo(path){UseShellExecute=true});

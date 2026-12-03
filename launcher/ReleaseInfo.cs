@@ -1,5 +1,5 @@
 using System.Reflection;
-[assembly: AssemblyVersion("1.2.2.0")]
+[assembly: AssemblyVersion("1.2.3.0")]
 [assembly: AssemblyProduct("CyanLink")]
 internal static class ReleaseInfo
 {

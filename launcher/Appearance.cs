@@ -83,6 +83,40 @@ namespace CyanLink
         }
     }
 
+    // Native labels can wrap even when AutoEllipsis is enabled.
+    sealed class NameLabel : Label
+    {
+        readonly ToolTip fullName = new ToolTip();
+
+        public NameLabel()
+        {
+            AutoSize = false;
+            ForeColor = Appearance.Ink;
+            TextAlign = ContentAlignment.MiddleLeft;
+            SetStyle(ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            base.OnTextChanged(e);
+            fullName.SetToolTip(this, Text);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var flags = TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
+                TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+            if (TextAlign == ContentAlignment.MiddleRight) flags |= TextFormatFlags.Right;
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor, flags);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) fullName.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
     sealed class FieldPanel : Panel
     {
         protected override void OnLayout(LayoutEventArgs e)
