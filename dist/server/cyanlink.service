@@ -1,0 +1,28 @@
+[Unit]
+Description=CyanLink 内网穿透服务端
+Documentation=https://161.114.15.129/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cyanlink
+Group=cyanlink
+Environment=GOMEMLIMIT=24MiB
+Environment=GOGC=50
+ExecStart=/usr/local/bin/cyanlink-server -config /etc/cyanlink/config.json
+Restart=always
+RestartSec=3
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/cyanlink
+LimitNOFILE=65535
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

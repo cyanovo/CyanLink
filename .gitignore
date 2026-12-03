@@ -1,0 +1,6 @@
+/out/
+/.shots/
+/dist/*
+!/dist/server/
+/dist/server/cyanlink-server
+*.log

@@ -1,0 +1,11 @@
+{
+  "panel_port": 80,
+  "control_port": 7000,
+  "port_range": [9000, 9999],
+  "data_dir": "/var/lib/cyanlink",
+  "public_host": "161.114.15.129",
+  "name": "CyanLink",
+  "token_ttl_days": 90,
+  "bind_panel": "0.0.0.0",
+  "bind_control": "0.0.0.0"
+}

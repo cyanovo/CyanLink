@@ -71,3 +71,11 @@
 | 关掉窗口后想确认通道状态 | 双击桌面快捷方式，查看当前服务器的在线通道数。需要了解某次断线的原因时，可以点控制页底部的「查看运行日志」。 |
 
 Windows 端的连接配置保存在 `%APPDATA%\CyanLink`。默认服务器使用其中的 `config.json`，其他服务器的配置在 `servers` 子目录下。反馈问题时，可以提供错误提示和出错时间。配置文件含有登录凭据，请勿将其贴到公开 Issue。
+
+## 从源码构建
+
+Windows 客户端和安装程序的源码在 `launcher/`，Go 服务端和客户端核心的入口分别在 `cmd/server/` 和 `cmd/core/`，共享实现及 Web 面板在 `internal/`。在 64 位 Windows 上准备 Go 1.27（确保 `go.exe` 在 PATH 中）、.NET Framework 4.x 的 64 位 C# 编译器和 `tar.exe`。在仓库根目录用 PowerShell 运行下面的命令，完成后即可在 `dist/` 找到安装包、便携版和更新清单。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\build-dist.ps1
+```
