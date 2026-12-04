@@ -45,6 +45,7 @@ type ClientInfo struct {
 
 // TunnelSpec 客户端希望注册的一条穿透。
 type TunnelSpec struct {
+	PublicAddress
 	LocalPort  int `json:"local_port"`
 	RemotePort int `json:"remote_port"`
 }
@@ -60,26 +61,26 @@ type TunnelResult struct {
 
 // TunnelStat 单条穿透的实时计数。
 type TunnelStat struct {
-	RemotePort  int   `json:"remote_port"`
-	Conns       int64 `json:"conns"`
-	BytesIn     int64 `json:"bytes_in"`  // 公网 -> 本地
-	BytesOut    int64 `json:"bytes_out"` // 本地 -> 公网
+	RemotePort int   `json:"remote_port"`
+	Conns      int64 `json:"conns"`
+	BytesIn    int64 `json:"bytes_in"`  // 公网 -> 本地
+	BytesOut   int64 `json:"bytes_out"` // 本地 -> 公网
 }
 
 // Msg 所有控制消息共用一种结构，按 Type 取不同字段。
 type Msg struct {
-	Type      string         `json:"type"`
-	Version   int            `json:"version,omitempty"`
-	Token     string         `json:"token,omitempty"`
-	Stream    string         `json:"stream,omitempty"`
-	Client    *ClientInfo    `json:"client,omitempty"`
-	Tunnels   []TunnelSpec   `json:"tunnels,omitempty"`
-	Results   []TunnelResult `json:"results,omitempty"`
-	Stats     []TunnelStat   `json:"stats,omitempty"`
-	RemotePort int           `json:"remote_port,omitempty"`
-	LocalPort  int           `json:"local_port,omitempty"`
-	Ts        int64          `json:"ts,omitempty"`
-	Message   string         `json:"message,omitempty"`
+	Type       string         `json:"type"`
+	Version    int            `json:"version,omitempty"`
+	Token      string         `json:"token,omitempty"`
+	Stream     string         `json:"stream,omitempty"`
+	Client     *ClientInfo    `json:"client,omitempty"`
+	Tunnels    []TunnelSpec   `json:"tunnels,omitempty"`
+	Results    []TunnelResult `json:"results,omitempty"`
+	Stats      []TunnelStat   `json:"stats,omitempty"`
+	RemotePort int            `json:"remote_port,omitempty"`
+	LocalPort  int            `json:"local_port,omitempty"`
+	Ts         int64          `json:"ts,omitempty"`
+	Message    string         `json:"message,omitempty"`
 }
 
 // FrameWriter 串行化对一条连接的写，避免并发写导致帧交错。

@@ -86,6 +86,7 @@ func (c *Core) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (c *Core) handleTunnelAdd(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		TunnelTLS
 		LocalPort  int `json:"local_port"`
 		RemotePort int `json:"remote_port"`
 	}
@@ -93,7 +94,7 @@ func (c *Core) handleTunnelAdd(w http.ResponseWriter, r *http.Request) {
 		lwErr(w, 400, "请求格式错误")
 		return
 	}
-	if err := c.addTunnel(body.LocalPort, body.RemotePort); err != nil {
+	if err := c.addTunnel(body.LocalPort, body.RemotePort, body.TunnelTLS); err != nil {
 		lwErr(w, 400, err.Error())
 		return
 	}

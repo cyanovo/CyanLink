@@ -16,6 +16,7 @@ import (
 
 // Tunnel 一条已绑定的「公网端口 -> 客户端本地端口」穿透。
 type Tunnel struct {
+	proto.PublicAddress
 	RemotePort int
 	LocalPort  int
 	User       string
@@ -73,6 +74,8 @@ func (m *TunnelManager) Register(sess *ClientSession, specs []proto.TunnelSpec) 
 	for _, sp := range specs {
 		r := proto.TunnelResult{RemotePort: sp.RemotePort, LocalPort: sp.LocalPort}
 		switch {
+		case !sp.PublicAddress.Valid():
+			r.Error = "公网名称无效"
 		case sp.RemotePort < lo || sp.RemotePort > hi:
 			r.Error = fmt.Sprintf("公网端口必须在 %d~%d 之间", lo, hi)
 		case auth.CheckPort(sp.LocalPort) != nil:
@@ -105,8 +108,9 @@ func (m *TunnelManager) Register(sess *ClientSession, specs []proto.TunnelSpec) 
 		if t, ok := m.byPort[port]; ok {
 			if t.Session == sess {
 				t.LocalPort = sp.LocalPort
+				t.PublicAddress = sp.PublicAddress
 				r.OK = true
-				r.PublicURL = m.srv.publicURL(port)
+				r.PublicURL = sp.URL(cfg.PublicHost, port)
 				continue
 			}
 			if t.User == sess.User {
@@ -125,17 +129,18 @@ func (m *TunnelManager) Register(sess *ClientSession, specs []proto.TunnelSpec) 
 			continue
 		}
 		t := &Tunnel{
-			RemotePort: port,
-			LocalPort:  sp.LocalPort,
-			User:       sess.User,
-			Session:    sess,
-			ln:         ln,
-			Created:    time.Now(),
+			PublicAddress: sp.PublicAddress,
+			RemotePort:    port,
+			LocalPort:     sp.LocalPort,
+			User:          sess.User,
+			Session:       sess,
+			ln:            ln,
+			Created:       time.Now(),
 		}
 		m.byPort[port] = t
 		go m.acceptLoop(t)
 		r.OK = true
-		r.PublicURL = m.srv.publicURL(port)
+		r.PublicURL = sp.URL(cfg.PublicHost, port)
 	}
 	return results
 }
@@ -210,7 +215,7 @@ func (m *TunnelManager) List(user string) []TunnelView {
 			RemotePort: t.RemotePort,
 			LocalPort:  t.LocalPort,
 			User:       t.User,
-			PublicURL:  m.srv.publicURL(t.RemotePort),
+			PublicURL:  t.URL(m.srv.Cfg.PublicHost, t.RemotePort),
 			Online:     !t.closed.Load(),
 			Conns:      t.conns.Load(),
 			BytesIn:    t.bytesIn.Load(),

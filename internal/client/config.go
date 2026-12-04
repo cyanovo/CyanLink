@@ -10,10 +10,18 @@ import (
 	"time"
 
 	"cyanlink/internal/auth"
+	"cyanlink/internal/proto"
 )
 
-// Tunnel 本地配置里的一条穿透。
+// TunnelTLS stores local paths only. Keys stay on the client.
+type TunnelTLS struct {
+	proto.PublicAddress
+	CertFile string `json:"cert_file,omitempty"`
+	KeyFile  string `json:"key_file,omitempty"`
+}
+
 type Tunnel struct {
+	TunnelTLS
 	ID         string `json:"id"`
 	LocalPort  int    `json:"local_port"`
 	RemotePort int    `json:"remote_port"`
@@ -131,11 +139,6 @@ func (c *Config) ServerHTTPBase() string {
 // ServerControlAddr 控制端口地址，例如 161.114.15.129:7000。
 func (c *Config) ServerControlAddr() string {
 	return fmt.Sprintf("%s:%d", c.ServerHost, c.ControlPort)
-}
-
-// PublicURL 某条穿透的公网地址。
-func (c *Config) PublicURL(remotePort int) string {
-	return fmt.Sprintf("http://%s:%d", c.ServerHost, remotePort)
 }
 
 // FindTunnel 按远端端口查配置。

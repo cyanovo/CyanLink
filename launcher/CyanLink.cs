@@ -1294,6 +1294,8 @@ namespace CyanLink
         ComboBox localBox;
         TextBox remoteBox;
         Label localHint, remoteHint, dialogError;
+        readonly ComboBox protocol = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+        readonly TextBox publicName = new TextBox();
         Button autoBtn, checkBtn, okBtn;
 
         public AddTunnelDialog(MainForm o, int lo, int hi)
@@ -1387,19 +1389,36 @@ namespace CyanLink
             Controls.Add(autoBtn);
 
             remoteHint = new Label();
-            remoteHint.Text = "可检测端口是否空闲，或让服务器自动选择。";
+            remoteHint.Text = "可检测或自动选择空闲端口。";
             remoteHint.ForeColor = Appearance.Secondary;
             remoteHint.AutoSize = false;
-            remoteHint.Size = new Size(400, 20);
+            remoteHint.Size = new Size(193, 36);
             remoteHint.Location = new Point(24, 254);
             Controls.Add(remoteHint);
 
+            protocol.Items.AddRange(new object[] { "TCP / HTTP", "HTTPS → 本地 HTTP", "HTTPS → 本地 HTTPS" });
+            protocol.SelectedIndex = 0;
+            protocol.AccessibleName = "通道协议";
+            protocol.SetBounds(22, 284, 184, 28);
+            Controls.Add(protocol);
+            var nameLabel = Appearance.Caption("公网域名（留空使用服务器 IP）", 9, false);
+            nameLabel.SetBounds(218,258,208,22);
+            Controls.Add(nameLabel);
+            publicName.AccessibleName = "公网域名";
+            publicName.SetBounds(218,284,200,28);
+            Controls.Add(publicName);
+            nameLabel.Visible = publicName.Visible = false;
+            protocol.SelectedIndexChanged += delegate {
+                nameLabel.Visible = publicName.Visible = protocol.SelectedIndex != 0;
+                dialogError.Text = protocol.SelectedIndex == 1 ? "保存时选择此域名的 PEM 证书链和私钥。" :
+                    protocol.SelectedIndex == 2 ? "本地 HTTPS 服务负责提供域名对应的证书。" : "";
+            };
             dialogError = new Label();
             dialogError.Text = "";
             dialogError.ForeColor = Color.FromArgb(185, 28, 28);
             dialogError.AutoSize = false;
             dialogError.Size = new Size(400, 40);
-            dialogError.Location = new Point(24, 281);
+            dialogError.Location = new Point(24, 322);
             Controls.Add(dialogError);
 
             Button cancel = MakeSmall("取消");
@@ -1500,6 +1519,23 @@ namespace CyanLink
             try
             {
                 Dictionary<string, object> body = new Dictionary<string, object>();
+                if (protocol.SelectedIndex != 0) {
+                    body["https"] = true;
+                    body["public_name"] = publicName.Text.Trim();
+                }
+                if (protocol.SelectedIndex == 1) {
+                    using (var picker = new OpenFileDialog()) {
+                        picker.Title = "选择 HTTPS 证书链（PEM）";
+                        picker.Filter = "证书文件|*.pem;*.crt;*.cer|所有文件|*.*";
+                        if (picker.ShowDialog(this) != DialogResult.OK) return;
+                        body["cert_file"] = picker.FileName;
+                        picker.Title = "选择与证书匹配的 PEM 私钥";
+                        picker.FileName = "";
+                        picker.Filter = "私钥文件|*.pem;*.key|所有文件|*.*";
+                        if (picker.ShowDialog(this) != DialogResult.OK) return;
+                        body["key_file"] = picker.FileName;
+                    }
+                }
                 body["local_port"] = lp;
                 body["remote_port"] = rp;
                 CoreApi.Call("POST", "/tunnels/add", body);
@@ -1509,6 +1545,8 @@ namespace CyanLink
             catch (Exception ex)
             {
                 dialogError.Text = ex.Message;
+            }
+            finally {
                 okBtn.Enabled = true;
                 okBtn.Text = "保存并启动";
             }

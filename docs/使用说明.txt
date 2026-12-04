@@ -6,9 +6,9 @@ CyanLink 青链内网穿透 · 使用说明
 打开「设置 → 检查更新」可自动从 GitHub 查询版本。确认后，客户端会下载安装程序并校验 SHA-256。勾选「使用自定义更新源」也可使用本地发布清单或其他 HTTPS 清单地址。
 「设置 → 卸载本机客户端」及 Windows「设置 → 应用 → 已安装的应用」均可卸载安装版。卸载保留本机连接配置，服务器端服务继续运行。
 
-桌面快速安装（1.2.3）
+桌面快速安装（1.2.4）
 ---------------------
-双击 CyanLink-Setup-1.2.3.exe，安装完成后桌面会出现 CyanLink 快捷方式。
+双击 CyanLink-Setup-1.2.4.exe，安装完成后桌面会出现 CyanLink 快捷方式。
 点「配置服务器」，输入服务器 IPv4、SSH 用户名和密码，点「安装并连接」。
 服务器需要 x86_64 Ubuntu / Debian、systemd、Python 3，以及 root 或 sudo 权限。
 使用 Windows OpenSSH 客户端。默认 SSH 端口为 22，可修改。
@@ -85,3 +85,5 @@ bin\cyanlink-core.exe   后台核心（由启动器自动拉起，不用手动�
   config.json           服务器地址、登录令牌、穿透列表
   local_token           本机控制 API 的随机令牌
   logs\core.log         运行日志（反馈问题时可提供）
+
+HTTPS 通道：新建通道时选择「HTTPS → 本地 HTTP」，填写已解析到服务器的公网域名，然后选择与域名匹配的 PEM 证书链和未加密私钥。若本地服务已有 HTTPS，可选择「HTTPS → 本地 HTTPS」直接转发。访问时使用复制的 HTTPS 地址和实际公网端口。

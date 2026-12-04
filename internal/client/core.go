@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -436,7 +437,7 @@ func (c *Core) registerNow() {
 	specs := make([]proto.TunnelSpec, 0, len(cfg.Tunnels))
 	for _, t := range cfg.Tunnels {
 		if t.Enabled {
-			specs = append(specs, proto.TunnelSpec{LocalPort: t.LocalPort, RemotePort: t.RemotePort})
+			specs = append(specs, proto.TunnelSpec{PublicAddress: t.PublicAddress, LocalPort: t.LocalPort, RemotePort: t.RemotePort})
 		}
 	}
 	c.mu.Lock()
@@ -500,6 +501,23 @@ func (c *Core) handleOpen(stream string, remotePort int) {
 	if err != nil {
 		_ = local.Close()
 		c.logf("建立数据通道失败: %v", err)
+		return
+	}
+	if t.HTTPS && (t.CertFile != "" || t.KeyFile != "") {
+		pair, err := tls.LoadX509KeyPair(t.CertFile, t.KeyFile)
+		if err == nil {
+			visitor := tls.Server(dc, &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12})
+			_ = visitor.SetDeadline(time.Now().Add(10 * time.Second))
+			err = visitor.Handshake()
+			if err == nil {
+				_ = visitor.SetDeadline(time.Time{})
+				proxyConns(local, visitor)
+				return
+			}
+		}
+		c.logf("HTTPS :%d 握手失败: %v", remotePort, err)
+		local.Close()
+		dc.Close()
 		return
 	}
 	proxyConns(local, dc)
@@ -675,7 +693,30 @@ func (c *Core) logout() {
 
 var errNotLoggedIn = errors.New("请先在启动器里登录")
 
-func (c *Core) addTunnel(localPort, remotePort int) error {
+func (c *Core) addTunnel(localPort, remotePort int, options TunnelTLS) error {
+	if !options.Valid() {
+		return errors.New("公网域名格式无效，请只填写域名或 IP")
+	}
+	if options.CertFile != "" || options.KeyFile != "" {
+		if !options.HTTPS || !filepath.IsAbs(options.CertFile) || !filepath.IsAbs(options.KeyFile) {
+			return errors.New("请选择本机 HTTPS 证书与私钥文件")
+		}
+		pair, err := tls.LoadX509KeyPair(options.CertFile, options.KeyFile)
+		if err != nil {
+			return fmt.Errorf("无法读取匹配的 PEM 证书和私钥: %w", err)
+		}
+		host := options.Host
+		if host == "" {
+			host = c.config().ServerHost
+		}
+		leaf, err := x509.ParseCertificate(pair.Certificate[0])
+		if err != nil {
+			return err
+		}
+		if err = leaf.VerifyHostname(host); err != nil {
+			return fmt.Errorf("证书与公网名称不匹配: %w", err)
+		}
+	}
 	if err := auth.CheckPort(localPort); err != nil {
 		return fmt.Errorf("本地端口不合法")
 	}
@@ -695,6 +736,7 @@ func (c *Core) addTunnel(localPort, remotePort int) error {
 		}
 	}
 	cfg.Tunnels = append(cfg.Tunnels, Tunnel{
+		TunnelTLS:  options,
 		ID:         auth.RandHex(8),
 		LocalPort:  localPort,
 		RemotePort: remotePort,
@@ -915,7 +957,7 @@ func (c *Core) state() State {
 			LocalPort:  t.LocalPort,
 			RemotePort: t.RemotePort,
 			Enabled:    t.Enabled,
-			PublicURL:  cfg.PublicURL(t.RemotePort),
+			PublicURL:  t.URL(cfg.ServerHost, t.RemotePort),
 		}
 		switch {
 		case !t.Enabled:

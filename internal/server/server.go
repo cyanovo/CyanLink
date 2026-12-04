@@ -63,9 +63,9 @@ type Server struct {
 	tokens  *TokenStore
 	devices *deviceStore
 
-	tlsCert  tls.Certificate
-	Pin      string
-	tlsConf  *tls.Config
+	tlsCert   tls.Certificate
+	Pin       string
+	tlsConf   *tls.Config
 	cookieKey []byte
 
 	tunnels *TunnelManager
@@ -228,10 +228,6 @@ func (s *Server) Shutdown() {
 }
 
 // ---------- 地址拼接 ----------
-
-func (s *Server) publicURL(port int) string {
-	return fmt.Sprintf("http://%s:%d", s.Cfg.PublicHost, port)
-}
 
 func (s *Server) panelBaseURL() string {
 	if s.Cfg.PanelPort == 80 {
