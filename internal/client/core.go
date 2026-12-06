@@ -324,7 +324,7 @@ func (c *Core) connectLoop() {
 		c.setConnected(false)
 		if err != nil {
 			c.setLastErr(err.Error())
-			c.logf("连接服务器失败: %v", err)
+			c.logf("服务器 %s 连接中断或失败: %v", cfg.ServerControlAddr(), err)
 		}
 		if wasConnected {
 			backoff = 2 * time.Second
@@ -335,6 +335,7 @@ func (c *Core) connectLoop() {
 		case <-c.wake:
 			backoff = 2 * time.Second
 		case <-time.After(backoff):
+			c.logf("正在重连 %s（等待 %v）", cfg.ServerControlAddr(), backoff)
 		}
 		if backoff < 30*time.Second {
 			backoff *= 2
@@ -602,7 +603,7 @@ func (c *Core) startLogin() (LoginState, error) {
 	c.mu.Lock()
 	c.login = st
 	c.mu.Unlock()
-	c.logf("等待浏览器确认登录，授权码 %s", uc)
+	c.logf("等待浏览器确认登录")
 	go c.pollDevice(cfg, dc, time.Duration(exp)*time.Second)
 	return st, nil
 }
@@ -748,6 +749,7 @@ func (c *Core) addTunnel(localPort, remotePort int, options TunnelTLS) error {
 	if err := cfg.Save(c.cfgPath); err != nil {
 		return err
 	}
+	c.logf("线路 %s 创建 本地 :%d → 公网 :%d", cfg.Tunnels[len(cfg.Tunnels)-1].ID, localPort, remotePort)
 	c.registerNow()
 	return nil
 }
@@ -788,6 +790,7 @@ func (c *Core) updateTunnel(id string, localPort, remotePort int, enabled *bool)
 	if err := cfg.Save(c.cfgPath); err != nil {
 		return err
 	}
+	c.logf("线路 %s 更新 本地 :%d → 公网 :%d 启用=%t", id, t.LocalPort, t.RemotePort, t.Enabled)
 	c.registerNow()
 	return nil
 }
@@ -814,6 +817,7 @@ func (c *Core) deleteTunnel(id string) error {
 	if err := cfg.Save(c.cfgPath); err != nil {
 		return err
 	}
+	c.logf("线路 %s 已删除", id)
 	c.registerNow()
 	return nil
 }
@@ -1009,7 +1013,7 @@ func (c *Core) setAutoStart(v bool) error {
 
 func (c *Core) logf(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
-	c.logs.printf(time.Now().Format("01-02 15:04:05") + " " + msg)
+	c.logs.printf(time.Now().Format("2006-01-02 15:04:05 -07:00") + " " + msg)
 }
 
 // ---------- 工具函数 ----------
@@ -1055,6 +1059,7 @@ func intVal(v any) int {
 // ---------- 日志环 ----------
 
 type ringLog struct {
+	size  int64
 	mu    sync.Mutex
 	lines []string
 	max   int
@@ -1072,12 +1077,8 @@ func newRingLog(dir string) (*ringLog, error) {
 		return nil, err
 	}
 	r := &ringLog{max: 300, f: f, path: path}
-	if st, err := f.Stat(); err == nil && st.Size() > 1<<20 {
-		_ = f.Close()
-		_ = os.Rename(path, path+".1")
-		if f2, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-			r.f = f2
-		}
+	if st, err := f.Stat(); err == nil {
+		r.size = st.Size()
 	}
 	return r, nil
 }
@@ -1089,7 +1090,18 @@ func (r *ringLog) printf(line string) {
 		r.lines = r.lines[len(r.lines)-r.max:]
 	}
 	if r.f != nil {
-		_, _ = r.f.WriteString(line + "\n")
+		if r.size >= 1<<20 {
+			r.f.Close()
+			rotateErr := os.Rename(r.path, r.path+".1")
+			r.f, _ = os.OpenFile(r.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+			if rotateErr == nil {
+				r.size = 0
+			}
+		}
+		if r.f != nil {
+			n, _ := r.f.WriteString(strings.NewReplacer("\r", " ", "\n", " ").Replace(line) + "\n")
+			r.size += int64(n)
+		}
 	}
 	r.mu.Unlock()
 }

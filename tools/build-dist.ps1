@@ -5,7 +5,7 @@ $out = Join-Path $root 'out'
 $dist = Join-Path $root 'dist'
 $go = (Get-Command go.exe -CommandType Application -ErrorAction Stop).Source
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$Version = '1.2.4'
+$Version = '1.2.5'
 
 New-Item -ItemType Directory -Force $out, $dist | Out-Null
 
@@ -32,7 +32,7 @@ $manifest = Join-Path $root 'launcher\app.manifest'
 $icon = Join-Path $root 'launcher\icon.ico'
 $source = Join-Path $root 'launcher\CyanLink.cs'
 & $csc /nologo /target:winexe "/out:$outExe" "/win32manifest:$manifest" "/win32icon:$icon" `
-  /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /optimize+ $source (Join-Path $root 'launcher\SetupForm.cs') (Join-Path $root 'launcher\Appearance.cs') (Join-Path $root 'launcher\UpdateForm.cs') (Join-Path $root 'launcher\ReleaseInfo.cs') "/resource:$icon,CyanLink.icon"
+  /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /optimize+ $source (Join-Path $root 'launcher\LineProject.cs') (Join-Path $root 'launcher\HistoryDialog.cs') (Join-Path $root 'launcher\SetupForm.cs') (Join-Path $root 'launcher\Appearance.cs') (Join-Path $root 'launcher\UpdateForm.cs') (Join-Path $root 'launcher\ReleaseInfo.cs') "/resource:$icon,CyanLink.icon"
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $outExe)) { throw 'launcher build failed' }
 
 Write-Host '[4/4] 组装 zip' -ForegroundColor Cyan

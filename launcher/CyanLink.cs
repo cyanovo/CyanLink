@@ -41,7 +41,8 @@ namespace CyanLink
                     activation.Interval = 200;
                     activation.Tick += delegate { if (show.WaitOne(0)) form.ShowFromTray(); };
                     activation.Start();
-                    Application.Run(form);
+                    DesktopLog.Write("客户端启动 " + ReleaseInfo.Version);
+                    try { Application.Run(form); } finally { DesktopLog.Write("客户端退出"); }
                 }
             }
         }
@@ -670,6 +671,10 @@ namespace CyanLink
             var logToggle = MakeButton("查看运行日志", "");
             logToggle.SetBounds(0,0,124,32);
             logPanel.Controls.Add(logToggle);
+            var historyButton = MakeButton("历史日志", "");
+            historyButton.SetBounds(134,0,100,32);
+            historyButton.Click += delegate { using (var dialog = new HistoryDialog(CoreApi.ServerID)) dialog.ShowDialog(this); };
+            logPanel.Controls.Add(historyButton);
             logToggle.Click += delegate {
                 bool expanded = !logBox.Visible;
                 layout.RowStyles[3].Height = Ui.S(expanded ? 136 : 46);
@@ -693,9 +698,9 @@ namespace CyanLink
             logPanel.Resize += delegate
             {
                 logBox.Left = 0;
-                logBox.Top = Ui.S(22);
+                logBox.Top = Ui.S(40);
                 logBox.Width = Math.Max(100, logPanel.Width);
-                logBox.Height = Math.Max(30, logPanel.Height - Ui.S(26));
+                logBox.Height = Math.Max(30, logPanel.Height - Ui.S(44));
             };
 
             // 穿透列表容器
@@ -1004,12 +1009,12 @@ namespace CyanLink
             bool enabled = J.B(t, "enabled");
 
             Panel row = new Panel();
-            row.Height = 86;
+            row.Height = 124;
             row.Width = 600;
             row.BackColor = SURFACE;
             row.Margin = new Padding(0, 0, 0, 10);
             // 行内控件以 96dpi 设计，最后统一缩放
-            System.Action scaleRow = delegate { row.Width = Ui.S(600); row.Height = Ui.S(86); row.Margin = new Padding(0, 0, 0, Ui.S(10)); Ui.ScaleTree(row); };
+            System.Action scaleRow = delegate { row.Width = Ui.S(600); row.Height = Ui.S(124); row.Margin = new Padding(0, 0, 0, Ui.S(10)); Ui.ScaleTree(row); };
             Appearance.Round(row, 16);
 
             Label title = new Label();
@@ -1102,13 +1107,63 @@ namespace CyanLink
                     "CyanLink", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 Dictionary<string, object> body = new Dictionary<string, object>();
                 body["id"] = id;
-                try { CoreApi.Call("POST", "/tunnels/delete", body); lastTunnelSig = ""; Poll(); }
+                try {
+                    string path = LineProject.Location(CoreApi.ServerID, id);
+                    CoreApi.Call("POST", "/tunnels/delete", body);
+                    lastTunnelSig = ""; Poll();
+                    if (File.Exists(path)) File.Delete(path);
+                }
                 catch (Exception ex) { MessageBox.Show(ex.Message, "CyanLink"); }
             };
             row.Controls.Add(del);
 
-            row.Tag = new object[] { st, copy, toggle, del };
+            string lineDescription = "服务器 " + J.S(lastState,"server") + " 公网 :" + remote + " 线路 " + id;
+            string projectPath = LineProject.Location(CoreApi.ServerID, id);
+            var project = new LineProject();
+            string readError = "";
+            try { project = LineProject.Read(projectPath); }
+            catch (Exception ex) { readError = ex.Message; }
+            var note = new NameLabel { Text = readError.Length > 0 ? "无法读取线路备注" : project.Note };
+            note.SetBounds(14, 86, 320, 26);
+            row.Controls.Add(note);
+            Button edit = MakeButton("备注与项目", "small");
+            edit.SetBounds(356, 86, 92, 28);
+            edit.Click += delegate {
+                try {
+                    using (var editor = new LineProjectDialog(LineProject.Read(projectPath))) {
+                        if (editor.ShowDialog(this) != DialogResult.OK) return;
+                        editor.Value.Save(projectPath);
+                        DesktopLog.Write(lineDescription + " 已保存备注与项目设置");
+                    }
+                    lastTunnelSig = null;
+                    UpdateTunnels(lastState);
+                } catch (Exception ex) { MessageBox.Show(this, ex.Message, "线路设置"); }
+            };
+            row.Controls.Add(edit);
+            Button start = MakeButton("启动项目", "small");
+            start.Enabled = !String.IsNullOrWhiteSpace(project.Command);
+            start.SetBounds(456, 86, 84, 28);
+            start.Click += delegate {
+                try {
+                    var process = LineProject.Read(projectPath).Start();
+                    int pid = process.Id;
+                    DesktopLog.Write(lineDescription + " 已启动项目命令 PID=" + pid);
+                    process.Exited += delegate {
+                        try { DesktopLog.Write(lineDescription + " 项目命令已结束 PID=" + pid + " 退出码=" + process.ExitCode); }
+                        finally { process.Dispose(); }
+                    };
+                    process.EnableRaisingEvents = true;
+                }
+                catch (Exception ex) { DesktopLog.Write(lineDescription + " 项目启动失败：" + ex.Message); MessageBox.Show(this, ex.Message, "项目启动失败"); }
+            };
+            row.Controls.Add(start);
             scaleRow();
+            row.Resize += delegate {
+                edit.Left = row.Width - Ui.S(234);
+                start.Left = row.Width - Ui.S(134);
+                note.Width = Math.Max(1, edit.Left - note.Left - Ui.S(10));
+            };
+            row.Tag = new object[] { st, copy, toggle, del };
             return row;
         }
 
@@ -1291,6 +1346,7 @@ namespace CyanLink
     {
         MainForm owner;
         int rangeLo, rangeHi;
+        LineProject draftProject;
         ComboBox localBox;
         TextBox remoteBox;
         Label localHint, remoteHint, dialogError;
@@ -1421,6 +1477,15 @@ namespace CyanLink
             dialogError.Location = new Point(24, 322);
             Controls.Add(dialogError);
 
+            var projectSettings = MakeSmall("备注与项目");
+            projectSettings.SetBounds(22, 372, 108, 34);
+            projectSettings.Click += delegate {
+                using (var editor = new LineProjectDialog(draftProject ?? new LineProject())) {
+                    if (editor.ShowDialog(this) == DialogResult.OK) draftProject = editor.Value;
+                }
+            };
+            Controls.Add(projectSettings);
+
             Button cancel = MakeSmall("取消");
             cancel.Location = new Point(220, 372);
             cancel.Size = new Size(88, 34);
@@ -1538,7 +1603,20 @@ namespace CyanLink
                 }
                 body["local_port"] = lp;
                 body["remote_port"] = rp;
-                CoreApi.Call("POST", "/tunnels/add", body);
+                string profile = CoreApi.ServerID;
+                var state = CoreApi.Call("POST", "/tunnels/add", body);
+                if (draftProject != null) {
+                    try {
+                        string id = "";
+                        foreach (var entry in J.Arr(state, "tunnels")) {
+                            var tunnel = entry as Dictionary<string,object>;
+                            if (J.I(tunnel,"remote_port") == rp) id = J.S(tunnel,"id");
+                        }
+                        draftProject.Save(LineProject.Location(profile,id));
+                    } catch (Exception ex) {
+                        MessageBox.Show(this, "通道已创建。请在线路卡片重新保存备注与项目。\r\n" + ex.Message, "线路设置");
+                    }
+                }
                 DialogResult = DialogResult.OK;
                 Close();
             }
@@ -1605,6 +1683,8 @@ namespace CyanLink
             var cancel = ActionButton(this, "取消", 250, 400, 92);
             cancel.DialogResult = DialogResult.Cancel;
             CancelButton = cancel;
+            var history = ActionButton(this, "历史日志", 20, 400, 110);
+            history.Click += delegate { using (var dialog = new HistoryDialog(CoreApi.ServerID)) dialog.ShowDialog(this); };
             var save = ActionButton(this, "保存", 352, 400, 108);
             save.ForeColor = Color.White;
             save.BackColor = Appearance.Teal;
