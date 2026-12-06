@@ -84,6 +84,7 @@ namespace CyanLink
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MinimizeBox = MaximizeBox = false;
             note = Field("线路备注", current.Note, 16, 420);
+            note.Font = new Font(Font.FontFamily, 12F, FontStyle.Bold);
             folder = Field("项目目录", current.Folder, 88, 340);
             var browse = new SoftButton { Text = "选择" };
             browse.SetBounds(370, 116, 70, 32);

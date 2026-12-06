@@ -785,6 +785,7 @@ namespace CyanLink
             {
                 if (CoreApi.Token.Length == 0 && !CoreApi.LoadToken())
                 {
+                    MarkCoreUnavailable();
                     HeaderState("● 正在启动核心…", AMBER);
                     EnsureCoreAsync();
                     return;
@@ -799,10 +800,12 @@ namespace CyanLink
             }
             catch (Exception)
             {
+                MarkCoreUnavailable();
                 HeaderState("● 核心未运行", RED);
                 EnsureCoreAsync();
                 return;
             }
+            coreUnavailable = false;
             lastState = st;
             try
             {
@@ -813,6 +816,12 @@ namespace CyanLink
                 HeaderState("● 界面更新失败", RED);
                 try { logBox.Text = ex.ToString(); } catch { }
             }
+        }
+
+        void MarkCoreUnavailable()
+        {
+            coreUnavailable = true;
+            if (J.B(lastState,"logged_in")) UpdateTunnels(lastState);
         }
 
         void ApplyState(Dictionary<string, object> st)
@@ -925,14 +934,36 @@ namespace CyanLink
             }
         }
 
+        static Dictionary<int,string> LocalListeners()
+        {
+            var ports = new Dictionary<int,string>();
+            try {
+                foreach (var endpoint in System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()) {
+                    if (endpoint.Address.Equals(IPAddress.Loopback) || endpoint.Address.Equals(IPAddress.Any))
+                        ports[endpoint.Port] = "已监听";
+                    else if (endpoint.Address.Equals(IPAddress.IPv6Any) && !ports.ContainsKey(endpoint.Port))
+                        ports[endpoint.Port] = "待实测";
+                }
+            } catch (System.Net.NetworkInformation.NetworkInformationException) { return null; }
+            return ports;
+        }
+
+        bool coreUnavailable;
         void UpdateTunnels(Dictionary<string, object> st)
         {
             object[] tunnels = J.Arr(st, "tunnels");
+            var listeners = tunnels.Length == 0 ? null : LocalListeners();
             StringBuilder sig = new StringBuilder();
+            sig.Append(coreUnavailable);
             for (int i = 0; i < tunnels.Length; i++)
             {
                 Dictionary<string, object> t = tunnels[i] as Dictionary<string, object>;
                 if (t == null) continue;
+                string localStatus;
+                if (listeners == null) localStatus = "未知";
+                else if (!listeners.TryGetValue(J.I(t,"local_port"), out localStatus)) localStatus = "未监听";
+                t["local_status"] = localStatus;
+                sig.Append(localStatus).Append(J.S(t,"error")).Append(J.S(t,"public_url"));
                 sig.Append(J.S(t, "id")).Append('|')
                    .Append(J.I(t, "local_port")).Append('|')
                    .Append(J.I(t, "remote_port")).Append('|')
@@ -1009,12 +1040,12 @@ namespace CyanLink
             bool enabled = J.B(t, "enabled");
 
             Panel row = new Panel();
-            row.Height = 124;
+            row.Height = 173;
             row.Width = 600;
             row.BackColor = SURFACE;
             row.Margin = new Padding(0, 0, 0, 10);
             // 行内控件以 96dpi 设计，最后统一缩放
-            System.Action scaleRow = delegate { row.Width = Ui.S(600); row.Height = Ui.S(124); row.Margin = new Padding(0, 0, 0, Ui.S(10)); Ui.ScaleTree(row); };
+            System.Action scaleRow = delegate { row.Width = Ui.S(600); row.Height = Ui.S(173); row.Margin = new Padding(0, 0, 0, Ui.S(10)); Ui.ScaleTree(row); };
             Appearance.Round(row, 16);
 
             Label title = new Label();
@@ -1023,7 +1054,7 @@ namespace CyanLink
             title.ForeColor = INK;
             title.AutoSize = false;
             title.Size = new Size(300, 24);
-            title.Location = new Point(14, 12);
+            title.Location = new Point(14, 43);
             title.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             row.Controls.Add(title);
 
@@ -1033,7 +1064,7 @@ namespace CyanLink
             link.Font = new Font("Microsoft YaHei UI", 9F);
             link.AutoSize = false;
             link.Size = new Size(300, 20);
-            link.Location = new Point(14, 38);
+            link.Location = new Point(14, 94);
             link.Cursor = Cursors.Hand;
             link.Click += delegate { OpenBrowser(url); };
             row.Controls.Add(link);
@@ -1044,7 +1075,7 @@ namespace CyanLink
             hint.Font = new Font("Microsoft YaHei UI", 8.5F);
             hint.AutoSize = false;
             hint.Size = new Size(300, 20);
-            hint.Location = new Point(14, 60);
+            hint.Location = new Point(14, 122);
             row.Controls.Add(hint);
 
             Label st = new Label();
@@ -1053,14 +1084,20 @@ namespace CyanLink
             st.TextAlign = ContentAlignment.MiddleRight;
             st.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
             st.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            st.Location = new Point(row.Width - 184, 12);
-            string stText = "● 未知";
+            st.Location = new Point(row.Width - 184, 68);
+            string stText = "云端 · 未知";
             Color stColor = MUTED;
-            if (status == "online") { stText = "● 运行中"; stColor = GREEN; }
-            else if (status == "pending") { stText = "● 建立中"; stColor = AMBER; }
-            else if (status == "disabled") { stText = "● 已停用"; stColor = MUTED; }
-            else if (status == "error") { stText = "● 异常"; stColor = RED; }
-            else if (status == "offline") { stText = "● 离线"; stColor = MUTED; }
+            if (status == "online") { stText = "云端 · 已注册"; stColor = GREEN; }
+            else if (status == "pending") { stText = "云端 · 注册中"; stColor = AMBER; }
+            else if (status == "disabled") { stText = "云端 · 已停用"; stColor = MUTED; }
+            else if (status == "error") { stText = "云端 · 注册失败"; stColor = RED; }
+            else if (status == "offline") { stText = "云端 · 离线"; stColor = MUTED; }
+            if (coreUnavailable) { stText = "云端 · 状态未知"; stColor = MUTED; }
+            var localState = J.S(t, "local_status");
+            var localBadge = Appearance.Caption("本地 · " + localState, 9, true);
+            localBadge.ForeColor = localState == "已监听" ? GREEN : localState == "未监听" ? RED : MUTED;
+            localBadge.SetBounds(14, 68, 160, 22);
+            row.Controls.Add(localBadge);
             st.Text = stText;
             st.ForeColor = stColor;
             st.Anchor = AnchorStyles.Top | AnchorStyles.Left;
@@ -1074,7 +1111,7 @@ namespace CyanLink
 
             Button copy = MakeButton("复制地址", "small");
             copy.Size = new Size(72, 26);
-            copy.Location = new Point(row.Width - 234, 48);
+            copy.Location = new Point(row.Width - 234, 99);
             copy.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             copy.Click += delegate
             {
@@ -1085,7 +1122,7 @@ namespace CyanLink
 
             Button toggle = MakeButton(enabled ? "停用" : "启用", "small");
             toggle.Size = new Size(58, 26);
-            toggle.Location = new Point(row.Width - 158, 48);
+            toggle.Location = new Point(row.Width - 158, 99);
             toggle.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             toggle.Click += delegate
             {
@@ -1099,7 +1136,7 @@ namespace CyanLink
 
             Button del = MakeButton("删除", "danger");
             del.Size = new Size(58, 26);
-            del.Location = new Point(row.Width - 94, 48);
+            del.Location = new Point(row.Width - 94, 99);
             del.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             del.Click += delegate
             {
@@ -1124,10 +1161,12 @@ namespace CyanLink
             try { project = LineProject.Read(projectPath); }
             catch (Exception ex) { readError = ex.Message; }
             var note = new NameLabel { Text = readError.Length > 0 ? "无法读取线路备注" : project.Note };
-            note.SetBounds(14, 86, 320, 26);
+            if (String.IsNullOrWhiteSpace(note.Text)) note.Text = "线路 · " + remote;
+            note.Font = bigFont;
+            note.SetBounds(14, 5, 570, 36);
             row.Controls.Add(note);
             Button edit = MakeButton("备注与项目", "small");
-            edit.SetBounds(356, 86, 92, 28);
+            edit.SetBounds(356, 134, 92, 28);
             edit.Click += delegate {
                 try {
                     using (var editor = new LineProjectDialog(LineProject.Read(projectPath))) {
@@ -1142,7 +1181,7 @@ namespace CyanLink
             row.Controls.Add(edit);
             Button start = MakeButton("启动项目", "small");
             start.Enabled = !String.IsNullOrWhiteSpace(project.Command);
-            start.SetBounds(456, 86, 84, 28);
+            start.SetBounds(456, 134, 84, 28);
             start.Click += delegate {
                 try {
                     var process = LineProject.Read(projectPath).Start();
@@ -1157,11 +1196,19 @@ namespace CyanLink
                 catch (Exception ex) { DesktopLog.Write(lineDescription + " 项目启动失败：" + ex.Message); MessageBox.Show(this, ex.Message, "项目启动失败"); }
             };
             row.Controls.Add(start);
+            var probe = MakeButton("检测连通性", "small");
+            probe.SetBounds(370, 43, 96, 26);
+            probe.Click += delegate {
+                using (var dialog = new PortCheckDialog(local, remote, url, enabled, stText)) dialog.ShowDialog(this);
+            };
+            row.Controls.Add(probe);
             scaleRow();
             row.Resize += delegate {
                 edit.Left = row.Width - Ui.S(234);
                 start.Left = row.Width - Ui.S(134);
-                note.Width = Math.Max(1, edit.Left - note.Left - Ui.S(10));
+                note.Width = Math.Max(1, row.ClientSize.Width - 2 * note.Left);
+                probe.Left = row.Width - probe.Width - Ui.S(14);
+                link.Width = Math.Max(1, row.Width - Ui.S(254));
             };
             row.Tag = new object[] { st, copy, toggle, del };
             return row;
